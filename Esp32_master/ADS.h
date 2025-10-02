@@ -81,6 +81,7 @@ void initADS() {
   adc_2.setMeasureMode(ADS1015_CONTINUOUS);
   */
   Serial.println("ADCs inicializados correctamente.");
+  ADS_init =true;
 }
 
 // Leer el valor crudo de un canal específico

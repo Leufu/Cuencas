@@ -21,6 +21,7 @@
 #define numero_de_muestras 1600
 // Manejo global de la cola
 QueueHandle_t dataQueue;
+TaskHandle_t mqtt_handle;
 
 typedef struct 
 {
@@ -38,7 +39,7 @@ int16_t Var_basura;
 // Prototipos de funciones para tareas
 void vTaskADS(void *pvParameters);
 void vTaskSD(void *pvParameters);
-
+void vTaskMqtt(void*pvParameters);
 //Función para calcular el tiempo de 860 muestras
 void calcularTiempoCada860Muestras() {
   static unsigned long startTime = micros();  // Tiempo de inicio de la medición
@@ -79,9 +80,31 @@ void initTasks() {
   // Crear tareas
   Serial.println("Creando tareas...");
   xTaskCreatePinnedToCore(vTaskADS, "TaskADS", 4096*2, NULL, 10, &adcTaskHandle, 0); //Core 0, 4096 tamaño del stack de la tarea
-  xTaskCreatePinnedToCore(vTaskSD, "TaskSD", 4096*2, NULL, 5, NULL, 1); //Core 1
+  xTaskCreatePinnedToCore(vTaskMqtt, "TaskMqtt", 4096*2, NULL, 10, &mqtt_handle, 0); //Core 0, 4096 tamaño del stack de la tarea
+  //xTaskCreatePinnedToCore(vTaskSD, "TaskSD", 4096*2, NULL, 5, NULL, 1); //Core 1
   Serial.println("Tareas creadas.");
 }
+
+//Task send data to Mqqt server
+void vTaskMqtt(void*pvParameters)
+{
+  Serial.println("vTaskMqtt iniciada.");
+	DataSample sample;
+	while(1)
+	{
+    	if (xQueueReceive(dataQueue, &sample, portMAX_DELAY) == pdPASS) 
+		{
+			
+    		client.publish("test/adc1", String(sample.adcValue1).c_str());
+    		client.publish("test/adc2", String(sample.adcValue2).c_str());
+    		client.publish("test/timestamp", String(sample.timestamp).c_str());
+		
+		}
+		vTaskDelay(pdMS_TO_TICKS(100));		
+	}
+
+}
+
 
 // Tarea de lectura
 void vTaskADS(void *pvParameters) {
@@ -92,7 +115,7 @@ void vTaskADS(void *pvParameters) {
 
   while (1) 
   {
-	  ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
+	  //ulTaskNotifyTake(pdTRUE,portMAX_DELAY);
 	  //
      // Leer el valor del ADC
   	  //adc_1.setConvRate(ADS1015_3300_SPS);
@@ -104,11 +127,11 @@ void vTaskADS(void *pvParameters) {
     		//Var_basura= readRawChannel(adc_2, ADS1015_COMP_0_3);
 		sample.timestamp=esp_timer_get_time();	
 
-    calcularTiempoCada860Muestras();
+    //calcularTiempoCada860Muestras();
 
        // Enviar el valor a la cola
-      if (xQueueSend(dataQueue, &sample, 0) != pdPASS) {Serial.println("La cola de datos está llena. Muestra perdida.");}
-
+      if (xQueueSend(dataQueue, &sample, portMAX_DELAY) != pdPASS) {Serial.println("La cola de datos está llena. Muestra perdida.");}
+		
     // Esperar para el siguiente ciclo
    // vTaskDelayUntil(&xLastWakeTime, xFrequency);
   }
